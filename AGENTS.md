@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Kaptaan architecture
+- AI calls run only on the server: client code calls `invokeFunction()` (src/lib/ai/invoke.ts) → `invokeKaptaan` server fn (requireSupabaseAuth) → prompt modules in src/lib/ai/*.server.ts. Why: no provider key or prompt logic reaches the browser, and every AI call is tied to a signed-in user.
+- src/lib/ai/gemini-compat.server.ts adapts the prompt modules' Gemini request shape to the Lovable AI Gateway; change models there only. Why: one place owns the model choice.
+- Shop data is read/written from the browser with the Supabase client under per-user RLS; balance/stock changes go through the `apply_udhaar`, `apply_payment`, `adjust_stock` RPCs. Why: atomic updates without trusting client math.
+- On SIGNED_OUT the root clears the whole query cache. Why: a second account on the same device must never see the previous shop's data.
+- Chat photos live in the private `chat-images` bucket under `{user_id}/...`. Why: storage policies key isolation off the first path segment.
