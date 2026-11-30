@@ -1,8 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { kaptaanHead } from "@/lib/page-head";
 
 export const Route = createFileRoute("/")({
+  head: () => kaptaanHead("Kaptaan — Har dukaan ka saathi", "Apni dukaan ka hisaab aur stock ek jagah sambhalo."),
   ssr: false,
   component: IndexRedirect,
 });

@@ -4,9 +4,11 @@ import { ShipWheel, Loader2, Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { cn } from "@/lib/utils";
+import { kaptaanHead } from "@/lib/page-head";
 
 
 export const Route = createFileRoute("/auth")({
+  head: () => kaptaanHead("Login — Kaptaan", "Kaptaan mein login karo ya apni dukaan ka naya account banao."),
   ssr: false,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getSession();

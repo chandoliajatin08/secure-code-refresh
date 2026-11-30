@@ -2,10 +2,11 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Loader2, Lock, ShipWheel } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { kaptaanHead } from "@/lib/page-head";
 
 export const Route = createFileRoute("/reset-password")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Naya password — Kaptaan" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [...kaptaanHead("Naya password — Kaptaan", "Apne Kaptaan account ka password surakshit tareeke se badlo.").meta, { name: "robots", content: "noindex" }] }),
   component: ResetPassword,
 });
 

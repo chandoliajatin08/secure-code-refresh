@@ -2,12 +2,9 @@
 // Kaptaan vision brain — takes a photo (base64) + task, returns STRUCTURED JSON.
 // Never writes to the DB; verifies caller JWT and calls Gemini with inline_data.
 
-import { createClient } from "@supabase/supabase-js";
+
 import { geminiFetch } from "./gemini-compat.server";
 
-const SUPABASE_URL = process.env["SUPABASE_URL"];
-const SUPABASE_ANON_KEY =
-  process.env["SUPABASE_ANON_KEY"] ?? process.env["SUPABASE_PUBLISHABLE_KEY"];
 const GEMINI_API_KEY = "lovable-ai-gateway"; // auth is handled by the gateway SDK
 
 const corsHeaders = {
@@ -131,24 +128,7 @@ export const handle = async (req: Request): Promise<Response> => {
   if (req.method !== "POST") return json({ error: true, message: "Method not allowed" }, 405);
 
   try {
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-      console.error("kaptaan-vision: missing SUPABASE_URL / SUPABASE_ANON_KEY");
-      return json({ error: "AI error" }, 500);
-    }
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) return json({ error: true, message: "Unauthorized" }, 401);
-    const supa = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      global: { headers: { Authorization: authHeader } },
-      auth: { persistSession: false },
-    });
-    const { data: userData, error: userErr } = await supa.auth.getUser();
-    if (userErr || !userData?.user) return json({ error: true, message: "Unauthorized" }, 401);
-
-    if (!GEMINI_API_KEY) {
-      console.error("kaptaan-vision: GEMINI_API_KEY not configured");
-      return json({ error: "AI error" }, 500);
-    }
-
+    // This internal handler is called only after requireSupabaseAuth succeeds.
     const body = await req.json().catch(() => null);
     const task = typeof body?.task === "string" ? body.task : "";
     const image = body?.image;

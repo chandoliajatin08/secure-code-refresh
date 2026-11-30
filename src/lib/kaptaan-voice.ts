@@ -105,6 +105,8 @@ export function useVoiceEnabled(
 
 // ─── Speech ────────────────────────────────────────────────────────
 let voicesCache: SpeechSynthesisVoice[] = [];
+let pendingSpeechTimer: ReturnType<typeof setTimeout> | undefined;
+let speechRevision = 0;
 
 function loadVoices(): SpeechSynthesisVoice[] {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
@@ -113,21 +115,12 @@ function loadVoices(): SpeechSynthesisVoice[] {
   return voicesCache;
 }
 
-if (typeof window !== "undefined" && "speechSynthesis" in window) {
-  try {
-    window.speechSynthesis.onvoiceschanged = () => {
-      loadVoices();
-    };
-  } catch {
-    /* ignore */
-  }
-  loadVoices();
-}
-
-function pickVoice(): SpeechSynthesisVoice | null {
+function pickVoice(text: string): SpeechSynthesisVoice | null {
   const v = loadVoices();
   if (!v.length) return null;
+  const preferred = /[\u0900-\u097f]/.test(text) ? "hi-in" : "en-in";
   return (
+    v.find((x) => x.lang?.toLowerCase() === preferred) ||
     v.find((x) => x.lang?.toLowerCase() === "hi-in") ||
     v.find((x) => x.lang?.toLowerCase().startsWith("hi")) ||
     v.find((x) => x.lang?.toLowerCase() === "en-in") ||
@@ -138,6 +131,9 @@ function pickVoice(): SpeechSynthesisVoice | null {
 }
 
 export function cancelSpeech() {
+  speechRevision += 1;
+  if (pendingSpeechTimer) clearTimeout(pendingSpeechTimer);
+  pendingSpeechTimer = undefined;
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   try {
     window.speechSynthesis.cancel();
@@ -147,27 +143,32 @@ export function cancelSpeech() {
 }
 
 /** Speak a cleaned string. Gated by the runtime toggle. */
-export function speakText(text: string) {
-  if (!__voiceRuntime) return;
+export function speakText(text: string, force = false) {
+  if (!__voiceRuntime && !force) return;
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   const clean = stripForSpeech(text);
   if (!clean) return;
   cancelSpeech();
-  try {
+  const revision = speechRevision;
+  const play = () => {
+    if (revision !== speechRevision || (!__voiceRuntime && !force)) return;
+    try {
     const u = new SpeechSynthesisUtterance(clean);
-    const voice = pickVoice();
+    const voice = pickVoice(clean);
     if (voice) {
       u.voice = voice;
       u.lang = voice.lang;
     } else {
-      u.lang = "hi-IN";
+      u.lang = /[\u0900-\u097f]/.test(clean) ? "hi-IN" : "en-IN";
     }
     u.rate = 1.0;
     u.pitch = 1.0;
+    window.speechSynthesis.resume();
     window.speechSynthesis.speak(u);
-  } catch {
-    /* ignore */
-  }
+    } catch { /* Browser speech is unavailable. */ }
+  };
+  // Some browsers load voices asynchronously; also defer after cancel to avoid lost speech.
+  pendingSpeechTimer = setTimeout(play, loadVoices().length ? 50 : 300);
 }
 
 const EMOJI_RE = /\p{Extended_Pictographic}/gu;
@@ -228,6 +229,7 @@ export function messageToSpeech(text: string): string | null {
   if (text.startsWith(ONB_DAYS_TAG) || text.startsWith(ONB_MINSTOCK_TAG)) {
     return null;
   }
+  if (text.startsWith("⟪")) return null;
   return stripForSpeech(text);
 }
 
@@ -248,7 +250,8 @@ export function invoiceSpeech(inv: InvoicePayload): string {
 }
 
 export function speakInvoice(inv: InvoicePayload) {
-  speakText(invoiceSpeech(inv));
+  // An explicit replay action must work even when automatic narration is off.
+  speakText(invoiceSpeech(inv), true);
 }
 
 // ─── Web Audio beeps ───────────────────────────────────────────────

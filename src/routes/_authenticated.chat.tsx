@@ -86,6 +86,7 @@ import {
   type BulkShelfRow,
 } from "@/lib/kaptaan-vision";
 import { QRCodeSVG } from "qrcode.react";
+import { kaptaanHead } from "@/lib/page-head";
 import {
   useVoiceEnabled,
   messageToSpeech,
@@ -98,6 +99,7 @@ import {
 } from "@/lib/kaptaan-voice";
 
 export const Route = createFileRoute("/_authenticated/chat")({
+  head: () => kaptaanHead("Chat — Kaptaan", "Apni dukaan ka udhaar, stock aur hisaab Kaptaan se sambhalo."),
   component: ChatTab,
 });
 
@@ -178,6 +180,9 @@ function ChatTab() {
   const inputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
   const finalTextRef = useRef<string>("");
+  const sendLockRef = useRef(false);
+  const recognitionFailedRef = useRef(false);
+  const micBaseInputRef = useRef("");
   // Last kaptaan message ref — updated on every insertKaptaan so handleAITurn's
   // pending-state check doesn't rely on the render-closure combined array (which
   // can be stale between an await and the next branch).
@@ -311,9 +316,10 @@ function ChatTab() {
   }
 
   async function handleOwnerText(text: string) {
-    if (!profile) return;
+    if (!profile || sendLockRef.current) return;
     const trimmed = text.trim();
     if (!trimmed) return;
+    sendLockRef.current = true;
 
     // Optimistic bubble
     const tempId = `tmp-${Date.now()}`;
@@ -332,9 +338,11 @@ function ChatTab() {
         toast.error("Kuch gadbad ho gayi — dobara try karo");
         return;
       }
-      // Onboarding or echo
-      if (!profile.onboarding_complete) {
-        await runOnboarding(profile, trimmed, combined);
+      // Read current setup state before interpreting a new message.
+      const freshProfile = await profileQ.refetch();
+      const currentProfile = freshProfile.data ?? profile;
+      if (!currentProfile.onboarding_complete) {
+        await runOnboarding(currentProfile, trimmed, combined);
       } else {
         await handleAITurn(trimmed);
       }
@@ -344,12 +352,16 @@ function ChatTab() {
       // lands a tick later, which reads as "my message vanished".
       await qc.refetchQueries({ queryKey: ["messages"] });
       setOptimistic([]);
-      qc.invalidateQueries({ queryKey: ["profile"] });
+      await qc.refetchQueries({ queryKey: ["profile"] });
       qc.invalidateQueries({ queryKey: ["customers"] });
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["ledger", "recent"] });
+    } catch {
+      toast.error("Message process nahi hua — dobara try karo");
     } finally {
+      sendLockRef.current = false;
       setBusy(false);
+      setAiTyping(false);
     }
   }
 
@@ -468,6 +480,7 @@ function ChatTab() {
     const brain = await callBrain(ownerText, {
       customerNames: customers.map((c) => c.name),
       productNames: products.map((p) => p.name),
+      history: combined.filter((m) => !m.text.startsWith("⟪")).slice(-6).map((m) => ({ sender: m.sender, text: m.text })),
     });
     setAiTyping(false);
 
@@ -1107,7 +1120,7 @@ function ChatTab() {
   function submit(e?: React.FormEvent) {
     e?.preventDefault();
     const text = input.trim();
-    if (!text || busy) return;
+    if (!text || busy || recording || sendLockRef.current) return;
     setInput("");
     sendMutation.mutate(text);
   }
@@ -1136,18 +1149,22 @@ function ChatTab() {
     rec.interimResults = true;
     rec.continuous = true;
     finalTextRef.current = "";
+    recognitionFailedRef.current = false;
+    micBaseInputRef.current = input.trim();
     setInterimTranscript("");
     rec.onresult = (e: any) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) finalTextRef.current += t + " ";
-        else interim += t;
+      // Recognition results are a cumulative list; rebuild instead of appending repeats.
+      const parts: string[] = [];
+      for (let i = 0; i < e.results.length; i++) {
+        const transcript = e.results[i]?.[0]?.transcript;
+        if (transcript) parts.push(transcript.trim());
       }
-      setInterimTranscript((finalTextRef.current + interim).trim());
+      finalTextRef.current = parts.join(" ").trim();
+      setInterimTranscript(finalTextRef.current);
     };
     rec.onerror = (e: any) => {
       const err = e?.error ?? "";
+      recognitionFailedRef.current = true;
       setRecording(false);
       setInterimTranscript("");
       recognitionRef.current = null;
@@ -1167,11 +1184,16 @@ function ChatTab() {
       setInterimTranscript("");
       recognitionRef.current = null;
       beepStop();
+      if (recognitionFailedRef.current) {
+        if (text) setInput([micBaseInputRef.current, text].filter(Boolean).join(" "));
+        return;
+      }
       if (!text) {
         toast("Kuch sunayi nahi diya — dobara bolo");
         return;
       }
-      void handleOwnerText(text);
+      setInput([micBaseInputRef.current, text].filter(Boolean).join(" "));
+      inputRef.current?.focus();
     };
     recognitionRef.current = rec;
     try {
@@ -1182,6 +1204,8 @@ function ChatTab() {
       setRecording(true);
       beepStart();
     } catch {
+      recognitionRef.current = null;
+      setRecording(false);
       toast.error("Voice start nahi ho paya — dobara try karo");
     }
   }
@@ -1382,7 +1406,7 @@ function ChatTab() {
   const showShopTypeChips = onboardingActive && step === 2 && !busy;
   const showSkipChip = onboardingActive && step >= 3 && step <= 5 && !busy;
 
-  const lastMessageId = combined.length ? combined[combined.length - 1]!.id : null;
+  const lastMessageId = combined.length ? combined.at(-1)?.id ?? null : null;
   const micDisabled = busy || aiTyping;
 
   return (
@@ -1515,7 +1539,7 @@ function ChatTab() {
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              disabled={busy || !profile}
+              disabled={busy || recording || !profile}
               className="min-w-0 flex-1 bg-transparent py-3 text-[15px] text-navy outline-none placeholder:text-navy/40"
               placeholder={
                 !profile

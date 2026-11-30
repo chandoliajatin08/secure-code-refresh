@@ -23,8 +23,10 @@ import {
 import { useDayClosedToday } from "@/hooks/kaptaan-data";
 import { useAgentEvents, type AgentEvent, type Profile } from "@/hooks/kaptaan-data";
 import { runAgent } from "@/lib/kaptaan-agent";
+import { kaptaanHead } from "@/lib/page-head";
 
 export const Route = createFileRoute("/_authenticated/dukaan")({
+  head: () => kaptaanHead("Dukaan — Kaptaan", "Customers, udhaar, stock aur aaj ki bikri ka hisaab dekho."),
   component: DukaanTab,
 });
 

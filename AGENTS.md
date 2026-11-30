@@ -35,3 +35,7 @@ use the editor.
 - Shop data is read/written from the browser with the Supabase client under per-user RLS; balance/stock changes go through the `apply_udhaar`, `apply_payment`, `adjust_stock` RPCs. Why: atomic updates without trusting client math.
 - On SIGNED_OUT the root clears the whole query cache. Why: a second account on the same device must never see the previous shop's data.
 - Chat photos live in the private `chat-images` bucket under `{user_id}/...`. Why: storage policies key isolation off the first path segment.
+- Internal AI handlers rely on the authenticated invokeKaptaan boundary, never duplicate module-scope credential checks. Why: request-time credentials and one auth boundary avoid false AI failures.
+- Validate financial model output with the shared intent schema and refresh profile state before each chat turn. Why: malformed output and stale onboarding state must not become ledger actions.
+- Microphone input becomes an editable draft, with cumulative recognition results rebuilt per event; automatic narration and explicit replay are separate. Why: recognition errors must never silently send shop transactions.
+- Content routes share a browser-safe metadata helper but supply their own titles and descriptions. Why: each page needs distinct search and sharing metadata.

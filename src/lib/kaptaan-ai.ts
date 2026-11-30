@@ -121,7 +121,7 @@ export function decodeNeedPhone(text: string): NeedPhonePayload | null {
 /** Ask the Kaptaan brain edge function to parse a text. */
 export async function callBrain(
   text: string,
-  ctx: { customerNames: string[]; productNames: string[] },
+  ctx: { customerNames: string[]; productNames: string[]; history?: { sender: string; text: string }[] },
 ): Promise<ParsedIntent | { error: true }> {
   const { data, error } = await invokeFunction("process-message", {
     body: { text, context: ctx },

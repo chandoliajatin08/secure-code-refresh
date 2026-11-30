@@ -10,8 +10,10 @@ import { cn, formatINR, todayIST } from "@/lib/utils";
 import { useProducts, useProfile, type Product } from "@/hooks/kaptaan-data";
 import { matchProduct } from "@/lib/kaptaan-ai";
 import { insertAgentEvent } from "@/lib/kaptaan-agent";
+import { kaptaanHead } from "@/lib/page-head";
 
 export const Route = createFileRoute("/_authenticated/bazaar")({
+  head: () => kaptaanHead("Bazaar — Kaptaan", "Dukaan ke saamaan ke liye buyer aur daam ki baat karo."),
   component: BazaarTab,
 });
 
